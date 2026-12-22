@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>본당 깜짝 선물 QR 추첨</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #f8f3ea;
+      --card: #ffffff;
+      --burgundy: #6e1e2b;
+      --burgundy-dark: #4f141e;
+      --gold: #c69a3f;
+      --text: #2a211c;
+      --muted: #6f6259;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+    .card {
+      background: var(--card); border-radius: 20px; padding: 24px;
+      box-shadow: 0 10px 30px rgba(42,33,28,0.08); border: 1px solid rgba(198,154,63,0.28);
+    }
+    h1 { margin: 0; color: var(--burgundy); font-size: 2rem; }
+    .sub { color: var(--muted); margin-top: 6px; }
+    .btn {
+      border: none; border-radius: 12px; padding: 14px 22px; font-size: 1rem;
+      font-weight: 700; cursor: pointer; transition: 0.15s;
+    }
+    .btn-primary { background: var(--burgundy); color: #fff; }
+    .btn-primary:hover { background: var(--burgundy-dark); }
+    .btn-gold { background: var(--gold); color: #fff; }
+    .btn-outline { background: #fff; color: var(--burgundy); border: 2px solid var(--burgundy); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* 관리자 스크린 레이아웃 */
+    .admin-grid { display: grid; grid-template-columns: 360px 1fr; gap: 24px; margin-top: 20px; }
+    @media (max-width: 900px) { .admin-grid { grid-template-columns: 1fr; } }
+    #qrcode { display: flex; justify-content: center; padding: 16px; background: #fff; border-radius: 16px; border: 2px dashed rgba(198,154,63,0.5); margin: 16px 0; }
+    .stats-row { display: flex; gap: 12px; margin-top: 12px; }
+    .stat-box { flex: 1; background: #fbf8f3; border-radius: 14px; padding: 14px; text-align: center; border: 1px solid #eadfcd; }
+    .stat-label { font-size: 0.9rem; color: var(--muted); }
+    .stat-val { font-size: 2.3rem; font-weight: 800; color: var(--burgundy); margin-top: 4px; }
+    .timer-urgent { color: #c02828 !important; }
+
+    /* 당첨 20명 그리드 (4x5) */
+    .winners-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 20px; }
+    @media (max-width: 700px) { .winners-grid { grid-template-columns: repeat(2, 1fr); } }
+    .winner-card {
+      background: #fffdf9; border: 2px solid rgba(198,154,63,0.45); border-radius: 14px;
+      padding: 18px 10px; text-align: center; min-height: 86px;
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    .winner-rank { font-size: 0.85rem; color: var(--gold); font-weight: 800; margin-bottom: 6px; }
+    .winner-phone { font-size: 1.3rem; font-weight: 800; color: var(--burgundy); letter-spacing: 0.3px; }
+    .winner-empty { opacity: 0.35; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+
+    /* 모바일 등록 화면 */
+    .mobile-wrap { max-width: 440px; margin: 40px auto; padding: 16px; }
+    .phone-input {
+      width: 100%; font-size: 1.5rem; padding: 16px; text-align: center;
+      border-radius: 14px; border: 2px solid #d7cab8; margin: 16px 0;
+    }
+    .status-msg { margin-top: 16px; font-weight: 700; text-align: center; min-height: 24px; }
+  </style>
+</head>
+<body>
+
+  <!-- 1) 빔프로젝터 / 관리자 화면 -->
+  <div id="adminView" class="container" style="display:none;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+      <div>
+        <h1>본당 깜짝 선물 QR 추첨</h1>
+        <div class="sub">스마트폰으로 QR 코드를 스캔하여 미국 전화번호(10자리)를 입력해 주세요. (1분 등록)</div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button id="toggleMaskBtn" class="btn btn-outline">번호 마스킹 해제</button>
+        <button id="resetBtn" class="btn btn-outline">초기화</button>
+      </div>
+    </div>
+
+    <div class="admin-grid">
+      <!-- 좌측: QR + 실시간 현황 -->
+      <div class="card" style="text-align:center;">
+        <div style="font-weight:800; color:var(--burgundy); font-size:1.15rem;">참여용 QR 코드</div>
+        <div id="qrcode"></div>
+
+        <div class="stats-row">
+          <div class="stat-box">
+            <div class="stat-label">실시간 등록</div>
+            <div class="stat-val" id="countVal">0명</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">남은 시간</div>
+            <div class="stat-val" id="timerVal">01:00</div>
+          </div>
+        </div>
+
+        <div class="controls" style="justify-content:center; margin-top:20px;">
+          <button id="startBtn" class="btn btn-primary" style="width:100%;">1분 등록 시작</button>
+          <button id="stopBtn" class="btn btn-outline" style="width:100%; display:none;">등록 즉시 마감</button>
+          <button id="drawBtn" class="btn btn-gold" style="width:100%; font-size:1.2rem;">🎁 20명 당첨자 추첨</button>
+        </div>
+      </div>
+
+      <!-- 우측: 당첨자 20명 보드 -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h2 style="margin:0; color:var(--burgundy);">당첨 선물 리스트 (20명)</h2>
+          <span id="drawStatus" style="color:var(--muted); font-weight:700;">추첨 대기 중</span>
+        </div>
+        <div class="winners-grid" id="winnersGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2) 스마트폰 등록 화면 (?mode=register) -->
+  <div id="registerView" class="mobile-wrap" style="display:none;">
+    <div class="card" style="text-align:center;">
+      <h1 style="font-size:1.6rem;">🎁 깜짝 선물 응모</h1>
+      <p class="sub">미국 전화번호 10자리만 입력하면 바로 등록됩니다.</p>
+      <div class="stat-box" style="margin:14px 0;">
+        <div class="stat-label">남은 등록 시간</div>
+        <div class="stat-val" id="mobileTimer" style="font-size:1.9rem;">확인 중...</div>
+      </div>
+      <input type="tel" id="phoneInput" class="phone-input" placeholder="(408) 555-1234" maxlength="14" inputmode="tel" />
+      <button id="submitBtn" class="btn btn-primary" style="width:100%; font-size:1.15rem;">응모하기</button>
+      <div id="statusMsg" class="status-msg"></div>
+    </div>
+  </div>
+
+<script>
+  // ★ 여기에 배포한 Google Apps Script 웹 앱 URL을 붙여넣으세요 ★
+  const SCRIPT_URL = "여기에_웹앱_URL을_붙여넣으세요";
+
+  const params = new URLSearchParams(window.location.search);
+  const isRegisterMode = params.get('mode') === 'register';
+
+  let currentPhones = [];
+  let winners = [];
+  let showFullNumber = false;
+  let pollTimer = null;
+
+  // 미국식 전화번호 포맷팅 및 마스킹 (10자리 기준)
+  function formatPhone(raw) {
+    let num = String(raw).replace(/[^0-9]/g, '');
+    if (num.length === 11 && num.startsWith('1')) {
+      num = num.slice(1);
+    }
+    if (num.length === 10) {
+      if (showFullNumber) {
+        return `(${num.slice(0,3)}) ${num.slice(3,6)}-${num.slice(6)}`;
+      }
+      return `(${num.slice(0,3)}) ***-${num.slice(6)}`;
+    }
+    return `***-${num.slice(-4)}`;
+  }
+
+  function formatSec(sec) {
+    const m = String(Math.floor(sec / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  // 당첨 보드 그리기 (20칸)
+  function renderWinners() {
+    const grid = document.getElementById('winnersGrid');
+    grid.innerHTML = '';
+    for (let i = 0; i < 20; i++) {
+      const card = document.createElement('div');
+      card.className = 'winner-card' + (winners[i] ? '' : ' winner-empty');
+      card.innerHTML = `
+        <div class="winner-rank">선물 ${i + 1}</div>
+        <div class="winner-phone">${winners[i] ? formatPhone(winners[i]) : '-'}</div>
+      `;
+      grid.appendChild(card);
+    }
+  }
+
+  // API 호출
+  async function fetchStatus(action = 'status') {
+    const res = await fetch(`${SCRIPT_URL}?action=${action}&t=${Date.now()}`);
+    return await res.json();
+  }
+
+  if (isRegisterMode) {
+    // ===== 모바일 등록 화면 =====
+    document.getElementById('registerView').style.display = 'block';
+    const submitBtn = document.getElementById('submitBtn');
+    const statusMsg = document.getElementById('statusMsg');
+    const mobileTimer = document.getElementById('mobileTimer');
+    const phoneInput = document.getElementById('phoneInput');
+
+    // 입력 시 자동 미국식 포맷팅: (408) 555-1234
+    phoneInput.addEventListener('input', (e) => {
+      let digits = e.target.value.replace(/\D/g, '');
+      if (digits.length === 11 && digits.startsWith('1')) {
+        digits = digits.slice(1);
+      }
+      digits = digits.slice(0, 10);
+      const x = digits.match(/(\d{0,3})(\d{0,3})(\d{0,4})/);
+      e.target.value = !x[2] ? x[1] : `(${x[1]}) ${x[2]}${x[3] ? '-' + x[3] : ''}`;
+    });
+
+    async function syncMobile() {
+      try {
+        const data = await fetchStatus('status');
+        if (data.isActive) {
+          mobileTimer.textContent = formatSec(data.remainingSec);
+          mobileTimer.classList.toggle('timer-urgent', data.remainingSec <= 10);
+          submitBtn.disabled = false;
+        } else {
+          mobileTimer.textContent = '마감 / 대기중';
+          submitBtn.disabled = true;
+        }
+      } catch (e) {
+        mobileTimer.textContent = '연결 오류';
+      }
+    }
+
+    syncMobile();
+    setInterval(syncMobile, 3000);
+
+    submitBtn.addEventListener('click', async () => {
+      let raw = phoneInput.value.replace(/\D/g, '');
+      if (raw.length === 11 && raw.startsWith('1')) {
+        raw = raw.slice(1);
+      }
+      if (raw.length !== 10) {
+        statusMsg.style.color = '#c02828';
+        statusMsg.textContent = '미국 전화번호 10자리를 정확히 입력해 주세요.';
+        return;
+      }
+
+      submitBtn.disabled = true;
+      statusMsg.style.color = '#6f6259';
+      statusMsg.textContent = '등록 중...';
+
+      try {
+        const res = await fetch(SCRIPT_URL, {
+          method: 'POST',
+          body: JSON.stringify({ phone: raw })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          statusMsg.style.color = '#1b6e35';
+          statusMsg.textContent = '✅ ' + data.message;
+          phoneInput.value = '';
+        } else {
+          statusMsg.style.color = '#c02828';
+          statusMsg.textContent = '⚠️ ' + data.message;
+        }
+      } catch (e) {
+        statusMsg.style.color = '#c02828';
+        statusMsg.textContent = '전송에 실패했습니다. 다시 시도해 주세요.';
+      }
+      submitBtn.disabled = false;
+    });
+
+  } else {
+    // ===== 빔프로젝터 / 관리자 화면 =====
+    document.getElementById('adminView').style.display = 'block';
+    renderWinners();
+
+    // QR 코드 생성 (현재 URL에 ?mode=register 자동 부착)
+    const regUrl = window.location.origin + window.location.pathname + '?mode=register';
+    new QRCode(document.getElementById('qrcode'), {
+      text: regUrl, width: 220, height: 220, colorDark: '#4f141e', colorLight: '#ffffff'
+    });
+
+    async function syncAdmin(action = 'status') {
+      try {
+        const data = await fetchStatus(action);
+        currentPhones = data.phones || [];
+        document.getElementById('countVal').textContent = `${data.count}명`;
+        const timerEl = document.getElementById('timerVal');
+        timerEl.textContent = data.isActive ? formatSec(data.remainingSec) : (data.count > 0 ? '마감됨' : '01:00');
+        timerEl.classList.toggle('timer-urgent', data.isActive && data.remainingSec <= 10);
+
+        document.getElementById('startBtn').style.display = data.isActive ? 'none' : 'block';
+        document.getElementById('stopBtn').style.display = data.isActive ? 'block' : 'none';
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    syncAdmin();
+    pollTimer = setInterval(() => syncAdmin('status'), 2000);
+
+    document.getElementById('startBtn').addEventListener('click', () => syncAdmin('start'));
+    document.getElementById('stopBtn').addEventListener('click', () => syncAdmin('stop'));
+    document.getElementById('resetBtn').addEventListener('click', async () => {
+      if (!confirm('등록된 모든 번호와 당첨 결과를 초기화하시겠습니까?')) return;
+      winners = [];
+      renderWinners();
+      document.getElementById('drawStatus').textContent = '추첨 대기 중';
+      await syncAdmin('reset');
+    });
+
+    document.getElementById('toggleMaskBtn').addEventListener('click', (e) => {
+      showFullNumber = !showFullNumber;
+      e.target.textContent = showFullNumber ? '번호 마스킹 켜기' : '번호 마스킹 해제';
+      renderWinners();
+    });
+
+    // 20명 무작위 추첨 (중복 없음)
+    document.getElementById('drawBtn').addEventListener('click', () => {
+      if (currentPhones.length === 0) {
+        alert('등록된 참가자가 없습니다.');
+        return;
+      }
+      const pool = [...currentPhones];
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      winners = pool.slice(0, 20);
+      renderWinners();
+      document.getElementById('drawStatus').textContent = `추첨 완료! (${winners.length}명 당첨)`;
+    });
+  }
+</script>
+</body>
+</html>
