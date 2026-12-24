@@ -44,7 +44,18 @@
     .stat-val { font-size: 2.3rem; font-weight: 800; color: var(--burgundy); margin-top: 4px; }
     .timer-urgent { color: #c02828 !important; }
 
-    /* 당첨 20명 그리드 (4x5) */
+    .count-setup {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      background: #fbf8f3; border: 1px solid #eadfcd; border-radius: 14px;
+      padding: 12px 14px; margin-top: 16px;
+    }
+    .count-setup label { font-weight: 700; color: var(--burgundy); font-size: 0.95rem; }
+    .count-input {
+      width: 96px; padding: 10px 12px; font-size: 1.15rem; font-weight: 800;
+      text-align: center; border-radius: 10px; border: 2px solid #d7cab8; color: var(--text);
+    }
+
+    /* 당첨 그리드 */
     .winners-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 20px; }
     @media (max-width: 700px) { .winners-grid { grid-template-columns: repeat(2, 1fr); } }
     .winner-card {
@@ -55,7 +66,7 @@
     .winner-rank { font-size: 0.85rem; color: var(--gold); font-weight: 800; margin-bottom: 6px; }
     .winner-phone { font-size: 1.3rem; font-weight: 800; color: var(--burgundy); letter-spacing: 0.3px; }
     .winner-empty { opacity: 0.35; }
-    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 
     /* 모바일 등록 화면 */
     .mobile-wrap { max-width: 440px; margin: 40px auto; padding: 16px; }
@@ -98,17 +109,22 @@
           </div>
         </div>
 
-        <div class="controls" style="justify-content:center; margin-top:20px;">
+        <div class="count-setup">
+          <label for="drawCountInput">추첨 인원 수</label>
+          <input type="number" id="drawCountInput" class="count-input" min="1" max="100" value="20" />
+        </div>
+
+        <div class="controls" style="justify-content:center;">
           <button id="startBtn" class="btn btn-primary" style="width:100%;">1분 등록 시작</button>
           <button id="stopBtn" class="btn btn-outline" style="width:100%; display:none;">등록 즉시 마감</button>
-          <button id="drawBtn" class="btn btn-gold" style="width:100%; font-size:1.2rem;">🎁 20명 당첨자 추첨</button>
+          <button id="drawBtn" class="btn btn-gold" style="width:100%; font-size:1.2rem;">🎁 <span id="drawBtnCount">20</span>명 당첨자 추첨</button>
         </div>
       </div>
 
-      <!-- 우측: 당첨자 20명 보드 -->
+      <!-- 우측: 당첨자 보드 -->
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
-          <h2 style="margin:0; color:var(--burgundy);">당첨 선물 리스트 (20명)</h2>
+          <h2 id="boardTitle" style="margin:0; color:var(--burgundy);">당첨 선물 리스트 (20명)</h2>
           <span id="drawStatus" style="color:var(--muted); font-weight:700;">추첨 대기 중</span>
         </div>
         <div class="winners-grid" id="winnersGrid"></div>
@@ -133,17 +149,17 @@
 
 <script>
   // ★ 여기에 배포한 Google Apps Script 웹 앱 URL을 붙여넣으세요 ★
-  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbyp7C2ErMYGrUcf1lAQTM0hxbLbIS48PoVr-GZxUlWWM4QP_1pMMnVHxKsDnwTCBc0k_A/exec";
+  const SCRIPT_URL = "여기에_웹앱_URL을_붙여넣으세요";
 
   const params = new URLSearchParams(window.location.search);
   const isRegisterMode = params.get('mode') === 'register';
 
   let currentPhones = [];
   let winners = [];
+  let targetDrawCount = 20;
   let showFullNumber = false;
   let pollTimer = null;
 
-  // 미국식 전화번호 포맷팅 및 마스킹 (10자리 기준)
   function formatPhone(raw) {
     let num = String(raw).replace(/[^0-9]/g, '');
     if (num.length === 11 && num.startsWith('1')) {
@@ -164,11 +180,24 @@
     return `${m}:${s}`;
   }
 
-  // 당첨 보드 그리기 (20칸)
+  function getRequestedDrawCount() {
+    const input = document.getElementById('drawCountInput');
+    const parsed = parseInt(input.value, 10);
+    const clamped = Number.isFinite(parsed) ? Math.min(100, Math.max(1, parsed)) : 20;
+    input.value = clamped;
+    return clamped;
+  }
+
+  function updateDrawLabels(count) {
+    document.getElementById('drawBtnCount').textContent = count;
+    document.getElementById('boardTitle').textContent = `당첨 선물 리스트 (${count}명)`;
+  }
+
   function renderWinners() {
     const grid = document.getElementById('winnersGrid');
+    const slotCount = Math.max(targetDrawCount, winners.length);
     grid.innerHTML = '';
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < slotCount; i++) {
       const card = document.createElement('div');
       card.className = 'winner-card' + (winners[i] ? '' : ' winner-empty');
       card.innerHTML = `
@@ -179,21 +208,18 @@
     }
   }
 
-  // API 호출
   async function fetchStatus(action = 'status') {
     const res = await fetch(`${SCRIPT_URL}?action=${action}&t=${Date.now()}`);
     return await res.json();
   }
 
   if (isRegisterMode) {
-    // ===== 모바일 등록 화면 =====
     document.getElementById('registerView').style.display = 'block';
     const submitBtn = document.getElementById('submitBtn');
     const statusMsg = document.getElementById('statusMsg');
     const mobileTimer = document.getElementById('mobileTimer');
     const phoneInput = document.getElementById('phoneInput');
 
-    // 입력 시 자동 미국식 포맷팅: (408) 555-1234
     phoneInput.addEventListener('input', (e) => {
       let digits = e.target.value.replace(/\D/g, '');
       if (digits.length === 11 && digits.startsWith('1')) {
@@ -260,11 +286,10 @@
     });
 
   } else {
-    // ===== 빔프로젝터 / 관리자 화면 =====
     document.getElementById('adminView').style.display = 'block';
+    updateDrawLabels(targetDrawCount);
     renderWinners();
 
-    // QR 코드 생성 (현재 URL에 ?mode=register 자동 부착)
     const regUrl = window.location.origin + window.location.pathname + '?mode=register';
     new QRCode(document.getElementById('qrcode'), {
       text: regUrl, width: 220, height: 220, colorDark: '#4f141e', colorLight: '#ffffff'
@@ -279,6 +304,8 @@
         timerEl.textContent = data.isActive ? formatSec(data.remainingSec) : (data.count > 0 ? '마감됨' : '01:00');
         timerEl.classList.toggle('timer-urgent', data.isActive && data.remainingSec <= 10);
 
+        const drawCountInput = document.getElementById('drawCountInput');
+        drawCountInput.disabled = data.isActive;
         document.getElementById('startBtn').style.display = data.isActive ? 'none' : 'block';
         document.getElementById('stopBtn').style.display = data.isActive ? 'block' : 'none';
       } catch (e) {
@@ -289,11 +316,28 @@
     syncAdmin();
     pollTimer = setInterval(() => syncAdmin('status'), 2000);
 
-    document.getElementById('startBtn').addEventListener('click', () => syncAdmin('start'));
+    document.getElementById('drawCountInput').addEventListener('change', () => {
+      targetDrawCount = getRequestedDrawCount();
+      updateDrawLabels(targetDrawCount);
+      if (winners.length === 0) renderWinners();
+    });
+
+    document.getElementById('startBtn').addEventListener('click', async () => {
+      targetDrawCount = getRequestedDrawCount();
+      winners = [];
+      updateDrawLabels(targetDrawCount);
+      renderWinners();
+      document.getElementById('drawStatus').textContent = '추첨 대기 중';
+      await syncAdmin('start');
+    });
+
     document.getElementById('stopBtn').addEventListener('click', () => syncAdmin('stop'));
+
     document.getElementById('resetBtn').addEventListener('click', async () => {
       if (!confirm('등록된 모든 번호와 당첨 결과를 초기화하시겠습니까?')) return;
       winners = [];
+      targetDrawCount = getRequestedDrawCount();
+      updateDrawLabels(targetDrawCount);
       renderWinners();
       document.getElementById('drawStatus').textContent = '추첨 대기 중';
       await syncAdmin('reset');
@@ -305,18 +349,20 @@
       renderWinners();
     });
 
-    // 20명 무작위 추첨 (중복 없음)
     document.getElementById('drawBtn').addEventListener('click', () => {
       if (currentPhones.length === 0) {
         alert('등록된 참가자가 없습니다.');
         return;
       }
+      targetDrawCount = getRequestedDrawCount();
+      updateDrawLabels(targetDrawCount);
+
       const pool = [...currentPhones];
       for (let i = pool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [pool[i], pool[j]] = [pool[j], pool[i]];
       }
-      winners = pool.slice(0, 20);
+      winners = pool.slice(0, targetDrawCount);
       renderWinners();
       document.getElementById('drawStatus').textContent = `추첨 완료! (${winners.length}명 당첨)`;
     });
