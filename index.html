@@ -227,6 +227,7 @@
           <div id="drawStatus" style="color:var(--muted); font-weight:700; margin-top:4px;"></div>
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button id="downloadCsvBtn" class="btn btn-outline">CSV 다운로드</button>
           <button id="redrawBtn" class="btn btn-outline">새로 추첨</button>
           <button id="backToSetupBtn" class="btn btn-primary">등록 화면으로 돌아가기</button>
         </div>
@@ -276,7 +277,7 @@
 
 <script>
   // ★ 여기에 배포한 Google Apps Script 웹 앱 URL을 붙여넣으세요 ★
-  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKGWcvowokEhUF0kfWNFBt1Zy_Q27vXOe7Ej-EVb-_yVXEep4pMcwIW4CaYK9JjTAlWQ/exec";
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzCDYqDOnqG1CtrsINdT9Qxsmd-P0-nO6YOSBcpaSb9NPQXhFAMBQGJ8Tf2skCiz2OJeQ/exec";
 
   const I18N = {
     ko: {
@@ -304,6 +305,8 @@
       boardTitle: (n) => `당첨 선물 리스트 (${n}명)`,
       progressStatus: (done, total) => `${done} / ${total}명 공개됨`,
       drawDone: (n) => `추첨 완료! (총 ${n}명 당첨)`,
+      downloadCsv: "CSV 다운로드",
+      noRevealedCsv: "아직 공개된 당첨자 번호가 없습니다.",
       redraw: "새로 추첨",
       backToSetup: "등록 화면으로 돌아가기",
       nextWinner: "▶ 다음 번호 공개",
@@ -350,6 +353,8 @@
       boardTitle: (n) => `Winning Numbers (${n})`,
       progressStatus: (done, total) => `${done} / ${total} revealed`,
       drawDone: (n) => `Complete! (${n} winners revealed)`,
+      downloadCsv: "Download CSV",
+      noRevealedCsv: "No revealed winners to export yet.",
       redraw: "Draw Again",
       backToSetup: "Back to Registration",
       nextWinner: "▶ Reveal Next",
@@ -464,6 +469,45 @@
     } catch (_) {}
   }
 
+  function escapeCsv(val) {
+    return `"${String(val).replace(/"/g, '""')}"`;
+  }
+
+  function downloadRevealedCsv() {
+    const revealedWinners = winners.slice(0, revealedCount);
+    if (revealedWinners.length === 0) {
+      alert(t().noRevealedCsv);
+      return;
+    }
+
+    const headers = lang === 'en'
+      ? ['Gift', 'Display Phone', 'Digits']
+      : ['선물 번호', '표시 전화번호', '숫자(10자리)'];
+
+    const rows = revealedWinners.map((raw, idx) => {
+      let digits = String(raw).replace(/[^0-9]/g, '');
+      if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+      return [
+        escapeCsv(t().giftRank(idx + 1)),
+        escapeCsv(formatPhone(raw)),
+        escapeCsv(showFullNumber ? digits : '')
+      ].join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.map(escapeCsv).join(','), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `parish-raffle-winners-${revealedWinners.length}-${stamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
   function renderQR() {
     const box = document.getElementById('qrcode');
     const largeBox = document.getElementById('qrcodeLarge');
@@ -506,6 +550,7 @@
     const allDone = winners.length > 0 && revealedCount >= winners.length;
     document.getElementById('nextWinnerBtn').disabled = isRolling || allDone;
     document.getElementById('revealAllBtn').disabled = isRolling || allDone;
+    document.getElementById('downloadCsvBtn').disabled = isRolling || revealedCount === 0;
     document.getElementById('drawStatus').textContent = allDone
       ? t().drawDone(winners.length)
       : t().progressStatus(revealedCount, winners.length);
@@ -593,6 +638,7 @@
     document.getElementById('stopBtn').textContent = dict.stopBtn;
     document.getElementById('drawBtn').textContent = dict.drawBtn(targetDrawCount);
     document.getElementById('viewResultsBtn').textContent = dict.viewResults;
+    document.getElementById('downloadCsvBtn').textContent = dict.downloadCsv;
     document.getElementById('redrawBtn').textContent = dict.redraw;
     document.getElementById('backToSetupBtn').textContent = dict.backToSetup;
     document.getElementById('nextWinnerBtn').textContent = dict.nextWinner;
@@ -783,6 +829,7 @@
 
     document.getElementById('stopBtn').addEventListener('click', () => syncAdmin('stop'));
     document.getElementById('drawBtn').addEventListener('click', prepareDraw);
+    document.getElementById('downloadCsvBtn').addEventListener('click', downloadRevealedCsv);
     document.getElementById('redrawBtn').addEventListener('click', prepareDraw);
     document.getElementById('nextWinnerBtn').addEventListener('click', revealNextWinner);
     document.getElementById('revealAllBtn').addEventListener('click', revealAllWinners);
