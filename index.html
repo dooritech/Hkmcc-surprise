@@ -194,18 +194,18 @@
             </div>
             <div class="stat-box">
               <div id="tTimerLabel" class="stat-label">남은 시간</div>
-              <div class="stat-val" id="timerVal">01:00</div>
+              <div class="stat-val" id="timerVal">05:00</div>
             </div>
           </div>
 
           <div class="settings-grid">
             <div class="setting-box">
               <label for="drawCountInput" id="tDrawCountLabel">추첨 인원 수 (명)</label>
-              <input type="number" id="drawCountInput" class="num-input" min="1" max="100" value="15" />
+              <input type="number" id="drawCountInput" class="num-input" min="1" max="100" value="20" />
             </div>
             <div class="setting-box">
               <label for="durationInput" id="tDurationLabel">응모 시간 (초)</label>
-              <input type="number" id="durationInput" class="num-input" min="10" max="600" value="300" />
+              <input type="number" id="durationInput" class="num-input" min="10" max="1800" value="300" />
             </div>
           </div>
         </div>
@@ -276,8 +276,10 @@
   </div>
 
 <script>
-  // ★ 여기에 배포한 Google Apps Script 웹 앱 URL을 붙여넣으세요 ★
-  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzCDYqDOnqG1CtrsINdT9Qxsmd-P0-nO6YOSBcpaSb9NPQXhFAMBQGJ8Tf2skCiz2OJeQ/exec";
+  // ★ 여기에서 기본 설정값을 바로 수정하실 수 있습니다 ★
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxyb1hewnHkgfBeoY5Uo5MfZGsYNqBvqRTn0KEBXwApuFdKxWwWookkExRkxJvLX-yH_Q/exec";
+  const DEFAULT_DRAW_COUNT = 20;      // 기본 추첨 인원 (명)
+  const DEFAULT_DURATION_SEC = 300;   // 기본 응모 시간 (300초 = 5분)
 
   const I18N = {
     ko: {
@@ -387,8 +389,8 @@
   let revealedCount = 0;
   let isRolling = false;
   let autoTimer = null;
-  let targetDrawCount = 20;
-  let targetDurationSec = 60;
+  let targetDrawCount = DEFAULT_DRAW_COUNT;
+  let targetDurationSec = DEFAULT_DURATION_SEC;
   let showFullNumber = false;
   let lastCount = 0;
   let lastIsActive = false;
@@ -430,7 +432,7 @@
   function getRequestedDrawCount() {
     const input = document.getElementById('drawCountInput');
     const parsed = parseInt(input.value, 10);
-    const val = Number.isFinite(parsed) ? Math.min(100, Math.max(1, parsed)) : 15;
+    const val = Number.isFinite(parsed) ? Math.min(100, Math.max(1, parsed)) : DEFAULT_DRAW_COUNT;
     input.value = val;
     return val;
   }
@@ -438,7 +440,7 @@
   function getRequestedDurationSec() {
     const input = document.getElementById('durationInput');
     const parsed = parseInt(input.value, 10);
-    const val = Number.isFinite(parsed) ? Math.min(600, Math.max(10, parsed)) : 300;
+    const val = Number.isFinite(parsed) ? Math.min(1800, Math.max(10, parsed)) : DEFAULT_DURATION_SEC;
     input.value = val;
     return val;
   }
@@ -750,6 +752,8 @@
 
   } else {
     document.getElementById('adminView').style.display = 'block';
+    document.getElementById('drawCountInput').value = DEFAULT_DRAW_COUNT;
+    document.getElementById('durationInput').value = DEFAULT_DURATION_SEC;
     applyLanguage();
     showScreen('setup');
 
