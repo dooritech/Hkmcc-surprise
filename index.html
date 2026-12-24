@@ -430,7 +430,7 @@
   function getRequestedDrawCount() {
     const input = document.getElementById('drawCountInput');
     const parsed = parseInt(input.value, 10);
-    const val = Number.isFinite(parsed) ? Math.min(100, Math.max(1, parsed)) : 20;
+    const val = Number.isFinite(parsed) ? Math.min(100, Math.max(1, parsed)) : 15;
     input.value = val;
     return val;
   }
@@ -438,7 +438,7 @@
   function getRequestedDurationSec() {
     const input = document.getElementById('durationInput');
     const parsed = parseInt(input.value, 10);
-    const val = Number.isFinite(parsed) ? Math.min(600, Math.max(10, parsed)) : 60;
+    const val = Number.isFinite(parsed) ? Math.min(600, Math.max(10, parsed)) : 300;
     input.value = val;
     return val;
   }
