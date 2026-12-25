@@ -233,18 +233,18 @@
             </div>
             <div class="stat-box">
               <div id="tTimerLabel" class="stat-label">남은 시간</div>
-              <div class="stat-val" id="timerVal">05:00</div>
+              <div class="stat-val" id="timerVal">10:00</div>
             </div>
           </div>
 
           <div class="settings-grid">
             <div class="setting-box">
               <label for="drawCountInput" id="tDrawCountLabel">추첨 인원 수 (명)</label>
-              <input type="number" id="drawCountInput" class="num-input" min="1" max="100" value="20" />
+              <input type="number" id="drawCountInput" class="num-input" min="1" max="100" value="15" />
             </div>
             <div class="setting-box">
               <label for="durationInput" id="tDurationLabel">응모 시간 (초)</label>
-              <input type="number" id="durationInput" class="num-input" min="10" max="1800" value="300" />
+              <input type="number" id="durationInput" class="num-input" min="10" max="1800" value="600" />
             </div>
           </div>
         </div>
@@ -252,7 +252,7 @@
         <div class="action-stack">
           <button id="startBtn" class="btn btn-primary" style="font-size:1.2rem; padding:16px;">등록 시작</button>
           <button id="stopBtn" class="btn btn-outline" style="font-size:1.1rem; padding:14px; display:none;">등록 즉시 마감</button>
-          <button id="drawBtn" class="btn btn-gold" style="font-size:1.3rem; padding:18px;">🎁 20명 당첨자 추첨하기</button>
+          <button id="drawBtn" class="btn btn-gold" style="font-size:1.3rem; padding:18px;">🎁 15명 당첨자 추첨하기</button>
           <button id="viewResultsBtn" class="btn btn-outline" style="display:none;">최근 추첨 결과 다시 보기</button>
         </div>
       </div>
@@ -315,20 +315,19 @@
   </div>
 
 <script>
-  // ★ Firebase Console에서 복사한 설정값으로 교체하세요 (변수명 FIREBASE_CONFIG 유지) ★
   const firebaseConfig = {
-  apiKey: "AIzaSyD1CvuS41ytleJE1GcVyhOOgZwV2q3e3J8",
-  authDomain: "hkmccgift.firebaseapp.com",
-  databaseURL: "https://hkmccgift-default-rtdb.firebaseio.com",
-  projectId: "hkmccgift",
-  storageBucket: "hkmccgift.firebasestorage.app",
-  messagingSenderId: "371270899906",
-  appId: "1:371270899906:web:f25f3d5b5c7fd0eaf3435b"
-};
+    apiKey: "AIzaSyD1CvuS41ytleJE1GcVyhOOgZwV2q3e3J8",
+    authDomain: "hkmccgift.firebaseapp.com",
+    databaseURL: "https://hkmccgift-default-rtdb.firebaseio.com",
+    projectId: "hkmccgift",
+    storageBucket: "hkmccgift.firebasestorage.app",
+    messagingSenderId: "371270899906",
+    appId: "1:371270899906:web:f25f3d5b5c7fd0eaf3435b"
+  };
 
   const DEFAULT_EVENT_ID = "parish-main";
-  const DEFAULT_DRAW_COUNT = 20;
-  const DEFAULT_DURATION_SEC = 300; // 5분
+  const DEFAULT_DRAW_COUNT = 15;
+  const DEFAULT_DURATION_SEC = 600; // 10분
 
   const I18N = {
     ko: {
@@ -674,6 +673,7 @@
   }
 
   async function submitPhoneWithRetry(rawPhone, attempts = 2) {
+    await authReady;
     for (let i = 0; i <= attempts; i++) {
       try {
         await entriesRef.child(rawPhone).set(rawPhone);
@@ -691,7 +691,7 @@
     }
   }
 
-  auth.signInAnonymously().catch((e) => console.error('Auth error:', e));
+  const authReady = auth.signInAnonymously().catch((e) => console.error('Auth error:', e));
 
   configRef.on('value', (snap) => {
     const cfg = snap.val() || {};
@@ -775,6 +775,7 @@
 
     async function prepareDraw() {
       if (currentPhones.length === 0) { alert(t().noParticipants); return; }
+      await authReady;
       stopAutoReveal();
       targetDrawCount = getRequestedDrawCount();
       await configRef.update({ isActive: false, drawCount: targetDrawCount });
@@ -802,6 +803,7 @@
       updateClockUI();
     });
     document.getElementById('startBtn').addEventListener('click', async () => {
+      await authReady;
       targetDrawCount = getRequestedDrawCount();
       targetDurationSec = getRequestedDurationSec();
       document.getElementById('drawBtn').textContent = t().drawBtn(targetDrawCount);
@@ -812,7 +814,10 @@
         durationSec: targetDurationSec
       });
     });
-    document.getElementById('stopBtn').addEventListener('click', () => configRef.update({ isActive: false, endTime: 0 }));
+    document.getElementById('stopBtn').addEventListener('click', async () => {
+      await authReady;
+      configRef.update({ isActive: false, endTime: 0 });
+    });
     document.getElementById('drawBtn').addEventListener('click', prepareDraw);
     document.getElementById('downloadCsvBtn').addEventListener('click', downloadRevealedCsv);
     document.getElementById('redrawBtn').addEventListener('click', prepareDraw);
@@ -832,9 +837,28 @@
     });
     document.getElementById('resetBtn').addEventListener('click', async () => {
       if (!confirm(t().resetConfirm)) return;
+      await authReady;
       stopAutoReveal();
-      winners = []; revealedCount = 0;
-      await Promise.all([entriesRef.remove(), winnersRef.remove(), configRef.update({ isActive: false, endTime: 0 })]);
+
+      const results = await Promise.allSettled([
+        entriesRef.remove(),
+        winnersRef.remove(),
+        configRef.update({ isActive: false, endTime: 0 })
+      ]);
+
+      const labels = ['entries', 'winners', 'config'];
+      const failed = results
+        .map((r, i) => (r.status === 'rejected' ? `${labels[i]} (${r.reason?.code || r.reason})` : null))
+        .filter(Boolean);
+
+      if (failed.length > 0) {
+        console.error('Reset failed:', failed);
+        alert('초기화 일부 실패: ' + failed.join(', '));
+        return;
+      }
+
+      winners = [];
+      revealedCount = 0;
       showScreen('setup');
     });
     document.getElementById('toggleMaskBtn').addEventListener('click', () => {
@@ -846,3 +870,4 @@
 </script>
 </body>
 </html>
+```[cite: 1]
