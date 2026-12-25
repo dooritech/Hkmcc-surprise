@@ -280,7 +280,7 @@
 
 <script>
   // ★ Firebase Console에서 복사한 설정값으로 교체하세요 ★
-  const firebaseConfig = {
+  const FIREBASE_CONFIG = {
   apiKey: "AIzaSyD1CvuS41ytleJE1GcVyhOOgZwV2q3e3J8",
   authDomain: "hkmccgift.firebaseapp.com",
   databaseURL: "https://hkmccgift-default-rtdb.firebaseio.com",
@@ -357,7 +357,7 @@
     }
   };
 
-  firebase.initializeApp(firebaseConfig);
+  firebase.initializeApp(FIREBASE_CONFIG);
   const auth = firebase.auth();
   const db = firebase.database();
 
