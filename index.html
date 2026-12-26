@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="data:," />
-  <title>Parish Surprise Gift QR Raffle (Firebase)</title>
+  <title>Parish Surprise Gift QR Raffle (Firestore)</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <style>
     :root {
       --bg: #f8f3ea;
@@ -204,7 +204,7 @@
   <div id="adminView" class="container" style="display:none;">
     <div class="topbar">
       <div>
-        <h1 id="tTitle">본당 깜짝 선물 QR 추첨v1</h1>
+        <h1 id="tTitle">본당 깜짝 선물 QR 추첨</h1>
         <div id="tSub" class="sub">멀리서도 카메라로 QR 코드를 스캔한 뒤 미국 전화번호(10자리)를 입력해 주세요.</div>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -233,18 +233,18 @@
             </div>
             <div class="stat-box">
               <div id="tTimerLabel" class="stat-label">남은 시간</div>
-              <div class="stat-val" id="timerVal">10:00</div>
+              <div class="stat-val" id="timerVal">05:00</div>
             </div>
           </div>
 
           <div class="settings-grid">
             <div class="setting-box">
               <label for="drawCountInput" id="tDrawCountLabel">추첨 인원 수 (명)</label>
-              <input type="number" id="drawCountInput" class="num-input" min="1" max="100" value="15" />
+              <input type="number" id="drawCountInput" class="num-input" min="1" max="100" value="20" />
             </div>
             <div class="setting-box">
               <label for="durationInput" id="tDurationLabel">응모 시간 (초)</label>
-              <input type="number" id="durationInput" class="num-input" min="10" max="1800" value="600" />
+              <input type="number" id="durationInput" class="num-input" min="10" max="1800" value="300" />
             </div>
           </div>
         </div>
@@ -252,7 +252,7 @@
         <div class="action-stack">
           <button id="startBtn" class="btn btn-primary" style="font-size:1.2rem; padding:16px;">등록 시작</button>
           <button id="stopBtn" class="btn btn-outline" style="font-size:1.1rem; padding:14px; display:none;">등록 즉시 마감</button>
-          <button id="drawBtn" class="btn btn-gold" style="font-size:1.3rem; padding:18px;">🎁 15명 당첨자 추첨하기</button>
+          <button id="drawBtn" class="btn btn-gold" style="font-size:1.3rem; padding:18px;">🎁 20명 당첨자 추첨하기</button>
           <button id="viewResultsBtn" class="btn btn-outline" style="display:none;">최근 추첨 결과 다시 보기</button>
         </div>
       </div>
@@ -315,19 +315,19 @@
   </div>
 
 <script>
-  const firebaseConfig = {
-    apiKey: "AIzaSyD1CvuS41ytleJE1GcVyhOOgZwV2q3e3J8",
-    authDomain: "hkmccgift.firebaseapp.com",
-    databaseURL: "https://hkmccgift-default-rtdb.firebaseio.com",
-    projectId: "hkmccgift",
-    storageBucket: "hkmccgift.firebasestorage.app",
-    messagingSenderId: "371270899906",
-    appId: "1:371270899906:web:f25f3d5b5c7fd0eaf3435b"
+  // ★ Firebase Console에서 복사한 설정값으로 교체하세요 (변수명 FIREBASE_CONFIG 유지) ★
+  const FIREBASE_CONFIG = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
   };
 
   const DEFAULT_EVENT_ID = "parish-main";
-  const DEFAULT_DRAW_COUNT = 15;
-  const DEFAULT_DURATION_SEC = 600; // 10분
+  const DEFAULT_DRAW_COUNT = 20;
+  const DEFAULT_DURATION_SEC = 300; // 5분
 
   const I18N = {
     ko: {
@@ -336,6 +336,7 @@
       zoomQr: "QR 크게 보기", closeQr: "닫기 (ESC)", langBtn: "English",
       maskOff: "번호 마스킹 해제", maskOn: "번호 마스킹 켜기", reset: "초기화",
       resetConfirm: "등록된 모든 번호와 당첨 결과를 초기화하시겠습니까?",
+      resetFail: "초기화에 실패했습니다. Firestore 권한과 콘솔(F12)을 확인해 주세요.",
       qrHeading: "참여용 QR 코드", qrHint: "카메라로 스캔하면 바로 응모 페이지가 열립니다.",
       countLabel: "실시간 등록", countUnit: "명", timerLabel: "남은 시간", closed: "마감됨",
       drawCountLabel: "추첨 인원 수 (명)", durationLabel: "응모 시간 (초)",
@@ -354,7 +355,7 @@
       spotlightWinner: (i) => `🎉 선물 ${i} 당첨!`, giftRank: (i) => `선물 ${i}`,
       noParticipants: "등록된 참가자가 없습니다.",
       mTitle: "🎁 깜짝 선물 응모", mSub: "미국 전화번호 10자리만 입력하면 바로 등록됩니다.",
-      mTimerLabel: "남은 등록 시간", mWaiting: "마감 / 대기중", mError: "연결 오류",
+      mTimerLabel: "남은 등록 시간", mWaiting: "마감 / 대기중",
       mSubmit: "응모하기", mInvalid: "미국 전화번호 10자리를 정확히 입력해 주세요.",
       mSending: "등록 중...", mSuccess: "응모가 완료되었습니다!",
       mDuplicate: "이미 등록된 전화번호입니다.", mClosed: "현재 등록 시간이 아니거나 마감되었습니다.",
@@ -366,6 +367,7 @@
       zoomQr: "Zoom QR", closeQr: "Close (ESC)", langBtn: "한국어",
       maskOff: "Show Full Numbers", maskOn: "Mask Numbers", reset: "Reset",
       resetConfirm: "Reset all registered numbers and raffle results?",
+      resetFail: "Reset failed. Check Firestore rules and browser console (F12).",
       qrHeading: "Scan to Enter", qrHint: "Point your phone camera at the QR code to open the entry page.",
       countLabel: "Registered", countUnit: "", timerLabel: "Time Left", closed: "Closed",
       drawCountLabel: "Number of Winners", durationLabel: "Entry Time (sec)",
@@ -384,7 +386,7 @@
       spotlightWinner: (i) => `🎉 Gift #${i} Winner!`, giftRank: (i) => `Gift #${i}`,
       noParticipants: "No participants registered yet.",
       mTitle: "🎁 Surprise Gift Entry", mSub: "Enter your 10-digit US phone number to join.",
-      mTimerLabel: "Time Remaining", mWaiting: "Closed / Waiting", mError: "Connection error",
+      mTimerLabel: "Time Remaining", mWaiting: "Closed / Waiting",
       mSubmit: "Enter Raffle", mInvalid: "Please enter a valid 10-digit US phone number.",
       mSending: "Submitting...", mSuccess: "You are entered!",
       mDuplicate: "This phone number is already registered.", mClosed: "Registration is currently closed.",
@@ -392,19 +394,18 @@
     }
   };
 
-  firebase.initializeApp(firebaseConfig);
+  firebase.initializeApp(FIREBASE_CONFIG);
   const auth = firebase.auth();
-  const db = firebase.database();
+  const db = firebase.firestore();
 
   const params = new URLSearchParams(window.location.search);
   const eventId = (params.get('event') || DEFAULT_EVENT_ID).replace(/[^a-zA-Z0-9_-]/g, '');
   const isRegisterMode = params.get('mode') === 'register';
   let lang = params.get('lang') === 'en' ? 'en' : 'ko';
 
-  const baseRef = db.ref(`raffles/${eventId}`);
-  const configRef = baseRef.child('config');
-  const entriesRef = baseRef.child('entries');
-  const winnersRef = baseRef.child('winners');
+  const eventDocRef = db.collection('raffles').doc(eventId);
+  const entriesColRef = eventDocRef.collection('entries');
+  const winnersDocRef = eventDocRef.collection('winners').doc('latest');
 
   let currentPhones = [];
   let winners = [];
@@ -672,29 +673,35 @@
     document.getElementById('viewResultsBtn').style.display = (screen === 'setup' && winners.length > 0) ? 'block' : 'none';
   }
 
-  async function submitPhoneWithRetry(rawPhone, attempts = 2) {
-    await authReady;
-    for (let i = 0; i <= attempts; i++) {
-      try {
-        await entriesRef.child(rawPhone).set(rawPhone);
-        return { ok: true, code: 'SUCCESS' };
-      } catch (err) {
-        const msg = String(err && err.code ? err.code : err);
-        if (msg.includes('PERMISSION_DENIED')) {
-          const snap = await entriesRef.child(rawPhone).get();
-          if (snap.exists()) return { ok: false, code: 'DUPLICATE' };
-          return { ok: false, code: 'CLOSED' };
-        }
-        if (i === attempts) return { ok: false, code: 'FAIL' };
-        await new Promise((r) => setTimeout(r, 400 * (i + 1)));
-      }
+  async function submitPhoneFirestore(rawPhone) {
+    const entryRef = entriesColRef.doc(rawPhone);
+    try {
+      const result = await db.runTransaction(async (tx) => {
+        const cfgSnap = await tx.get(eventDocRef);
+        const cfg = cfgSnap.exists ? cfgSnap.data() : {};
+        const active = !!cfg.isActive && Date.now() <= Number(cfg.endTime || 0);
+        if (!active) return 'CLOSED';
+
+        const existing = await tx.get(entryRef);
+        if (existing.exists) return 'DUPLICATE';
+
+        tx.set(entryRef, {
+          phone: rawPhone,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        return 'SUCCESS';
+      });
+      return { ok: result === 'SUCCESS', code: result };
+    } catch (err) {
+      console.error('Firestore submit error:', err);
+      return { ok: false, code: 'FAIL' };
     }
   }
 
-  const authReady = auth.signInAnonymously().catch((e) => console.error('Auth error:', e));
+  auth.signInAnonymously().catch((e) => console.error('Auth error:', e));
 
-  configRef.on('value', (snap) => {
-    const cfg = snap.val() || {};
+  eventDocRef.onSnapshot((snap) => {
+    const cfg = snap.exists ? snap.data() : {};
     serverIsActive = !!cfg.isActive;
     serverEndTime = Number(cfg.endTime || 0);
     if (cfg.drawCount) {
@@ -705,7 +712,7 @@
       if (drawBtn) drawBtn.textContent = t().drawBtn(targetDrawCount);
     }
     updateClockUI();
-  });
+  }, (err) => console.error('Config snapshot error:', err));
 
   setInterval(updateClockUI, 1000);
 
@@ -741,7 +748,7 @@
       statusMsg.style.color = '#6f6259';
       statusMsg.textContent = t().mSending;
 
-      const res = await submitPhoneWithRetry(raw, 2);
+      const res = await submitPhoneFirestore(raw);
       if (res.ok) {
         statusMsg.style.color = '#1b6e35';
         statusMsg.textContent = '✅ ' + t().mSuccess;
@@ -765,20 +772,18 @@
     applyLanguage();
     showScreen('setup');
 
-    entriesRef.on('value', (snap) => {
-      const obj = snap.val() || {};
-      currentPhones = Object.keys(obj);
+    entriesColRef.onSnapshot((snap) => {
+      currentPhones = snap.docs.map((d) => d.id);
       lastCount = currentPhones.length;
       document.getElementById('countVal').textContent = `${lastCount}${t().countUnit}`;
       updateClockUI();
-    });
+    }, (err) => console.error('Entries snapshot error:', err));
 
     async function prepareDraw() {
       if (currentPhones.length === 0) { alert(t().noParticipants); return; }
-      await authReady;
       stopAutoReveal();
       targetDrawCount = getRequestedDrawCount();
-      await configRef.update({ isActive: false, drawCount: targetDrawCount });
+      await eventDocRef.set({ isActive: false, drawCount: targetDrawCount }, { merge: true });
       const pool = [...currentPhones];
       for (let i = pool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -786,7 +791,10 @@
       }
       winners = pool.slice(0, targetDrawCount);
       revealedCount = 0;
-      await winnersRef.set({ drawnAt: firebase.database.ServerValue.TIMESTAMP, phones: winners });
+      await winnersDocRef.set({
+        drawnAt: firebase.firestore.FieldValue.serverTimestamp(),
+        phones: winners
+      });
       document.getElementById('boardTitle').textContent = t().boardTitle(winners.length);
       renderWinnersBoard();
       showScreen('results');
@@ -803,21 +811,17 @@
       updateClockUI();
     });
     document.getElementById('startBtn').addEventListener('click', async () => {
-      await authReady;
       targetDrawCount = getRequestedDrawCount();
       targetDurationSec = getRequestedDurationSec();
       document.getElementById('drawBtn').textContent = t().drawBtn(targetDrawCount);
-      await configRef.set({
+      await eventDocRef.set({
         isActive: true,
         endTime: Date.now() + targetDurationSec * 1000,
         drawCount: targetDrawCount,
         durationSec: targetDurationSec
-      });
+      }, { merge: true });
     });
-    document.getElementById('stopBtn').addEventListener('click', async () => {
-      await authReady;
-      configRef.update({ isActive: false, endTime: 0 });
-    });
+    document.getElementById('stopBtn').addEventListener('click', () => eventDocRef.set({ isActive: false, endTime: 0 }, { merge: true }));
     document.getElementById('drawBtn').addEventListener('click', prepareDraw);
     document.getElementById('downloadCsvBtn').addEventListener('click', downloadRevealedCsv);
     document.getElementById('redrawBtn').addEventListener('click', prepareDraw);
@@ -837,29 +841,28 @@
     });
     document.getElementById('resetBtn').addEventListener('click', async () => {
       if (!confirm(t().resetConfirm)) return;
-      await authReady;
       stopAutoReveal();
-
-      const results = await Promise.allSettled([
-        entriesRef.remove(),
-        winnersRef.remove(),
-        configRef.update({ isActive: false, endTime: 0 })
-      ]);
-
-      const labels = ['entries', 'winners', 'config'];
-      const failed = results
-        .map((r, i) => (r.status === 'rejected' ? `${labels[i]} (${r.reason?.code || r.reason})` : null))
-        .filter(Boolean);
-
-      if (failed.length > 0) {
-        console.error('Reset failed:', failed);
-        alert('초기화 일부 실패: ' + failed.join(', '));
-        return;
+      const btn = document.getElementById('resetBtn');
+      btn.disabled = true;
+      try {
+        const snap = await entriesColRef.get();
+        const docs = snap.docs;
+        for (let i = 0; i < docs.length; i += 400) {
+          const batch = db.batch();
+          docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
+          await batch.commit();
+        }
+        await winnersDocRef.delete().catch(() => {});
+        await eventDocRef.set({ isActive: false, endTime: 0 }, { merge: true });
+        winners = [];
+        revealedCount = 0;
+        showScreen('setup');
+      } catch (err) {
+        console.error('Firestore reset error:', err);
+        alert(t().resetFail);
+      } finally {
+        btn.disabled = false;
       }
-
-      winners = [];
-      revealedCount = 0;
-      showScreen('setup');
     });
     document.getElementById('toggleMaskBtn').addEventListener('click', () => {
       showFullNumber = !showFullNumber;
