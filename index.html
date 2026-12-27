@@ -315,8 +315,7 @@
   </div>
 
 <script>
- // For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const FIREABASE_CONFIG = {
+ const firebaseConfig = {
   apiKey: "AIzaSyD1CvuS41ytleJE1GcVyhOOgZwV2q3e3J8",
   authDomain: "hkmccgift.firebaseapp.com",
   databaseURL: "https://hkmccgift-default-rtdb.firebaseio.com",
@@ -395,7 +394,7 @@ const FIREABASE_CONFIG = {
     }
   };
 
-  firebase.initializeApp(FIREBASE_CONFIG);
+  firebase.initializeApp(firebaseConfig);
   const auth = firebase.auth();
   const db = firebase.firestore();
 
